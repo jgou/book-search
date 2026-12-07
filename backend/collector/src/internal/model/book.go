@@ -1,7 +1,7 @@
 package model
 
 type Book struct {
-	ID               string   `json:"id"`
+	ID               int      `json:"id"`
 	Title            string   `json:"title"`
 	Authors          []string `json:"authors"`
 	FirstPublishYear int      `json:"first_publish_year,omitempty"`
