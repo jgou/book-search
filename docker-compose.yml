@@ -1,11 +1,31 @@
 services:
-  backend:
+  searcher:
     build:
-      context: ./backend
+      context: ./backend/searcher
       dockerfile: Dockerfile
     image: book-search-backend
     ports:
       - "8080:8080"
+
+  collector:
+    build:
+      context: ./backend/collector
+      dockerfile: Dockerfile
+    image: book-collector-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - collector-data:/data
+
+  collector-test:
+    build:
+      context: ./backend/collector
+      dockerfile: Dockerfile
+      target: builder
+    working_dir: /app
+    command: ["go", "test", "-v", "./"]
+    depends_on:
+      - collector
 
   frontend:
     build:
@@ -13,6 +33,11 @@ services:
       dockerfile: Dockerfile
     image: book-search-frontend
     depends_on:
-      - backend
+      - searcher
+    environment:
+      - BACKEND_URL=http://searcher:8080
     ports:
       - "3000:80"
+
+volumes:
+  collector-data:

@@ -13,7 +13,12 @@ FROM nginx:alpine
 # Remove the default Nginx static assets
 RUN rm -rf /usr/share/nginx/html/*
 
-COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
+# Put the config in /etc/nginx/templates/ so nginx's entrypoint runs envsubst on startup
+COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
+
+# Default fallback in case BACKEND_URL isn't passed at runtime
+ENV BACKEND_URL=http://localhost:8080
+
 COPY --from=builder /app/dist/frontend/browser /usr/share/nginx/html
 EXPOSE 80
 
