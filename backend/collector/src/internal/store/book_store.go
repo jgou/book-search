@@ -56,7 +56,7 @@ func unmarshalAuthorsOrFallback(rawAuthors string, fallbackAuthors []string) []s
 }
 
 func (s *store) GetAll() ([]*model.Book, error) {
-	query := "SELECT id, title, authors, first_publish_year, cover_url, isbn FROM books"
+	query := "SELECT id, title, authors, COALESCE(first_publish_year, 0), COALESCE(cover_url, ''), COALESCE(isbn, '') FROM books"
 
 	rows, err := s.db.Query(query)
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *store) GetAll() ([]*model.Book, error) {
 }
 
 func (s *store) GetByID(id int) (*model.Book, error) {
-	query := "SELECT id, title, authors, first_publish_year, cover_url, isbn FROM books WHERE id = ?"
+	query := "SELECT id, title, authors, COALESCE(first_publish_year, 0), COALESCE(cover_url, ''), COALESCE(isbn, '') FROM books WHERE id = $1"
 	row := s.db.QueryRow(query, id)
 	book := &model.Book{}
 	var authorsJSON string
@@ -108,16 +108,12 @@ func (s *store) Create(book *model.Book) (*model.Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	query := "INSERT INTO books (title, authors, first_publish_year, cover_url, isbn) VALUES (?, ?, ?, ?, ?)"
-	row, err := s.db.Exec(query, book.Title, authorsJSON, book.FirstPublishYear, book.CoverURL, book.ISBN)
-	if err != nil {
+	query := "INSERT INTO books (title, authors, first_publish_year, cover_url, isbn) VALUES ($1, $2, $3, $4, $5) RETURNING id"
+	var id int
+	if err := s.db.QueryRow(query, book.Title, authorsJSON, book.FirstPublishYear, book.CoverURL, book.ISBN).Scan(&id); err != nil {
 		return nil, err
 	}
-	id, err := row.LastInsertId()
-	if err != nil {
-		return nil, err
-	}
-	book.ID = int(id)
+	book.ID = id
 	book.Authors = unmarshalAuthorsOrFallback(authorsJSON, book.Authors)
 	return book, nil
 }
@@ -127,7 +123,7 @@ func (s *store) Update(id int, book *model.Book) (*model.Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	query := "UPDATE books SET title=?, authors=?, first_publish_year=?, cover_url=?, isbn=? where id = ?"
+	query := "UPDATE books SET title=$1, authors=$2, first_publish_year=$3, cover_url=$4, isbn=$5 WHERE id = $6"
 	if _, err := s.db.Exec(query, book.Title, authorsJSON, book.FirstPublishYear, book.CoverURL, book.ISBN, id); err != nil {
 		return nil, err
 	}
@@ -136,7 +132,7 @@ func (s *store) Update(id int, book *model.Book) (*model.Book, error) {
 }
 
 func (s *store) Delete(id int) error {
-	query := "DELETE FROM books WHERE id = ?"
+	query := "DELETE FROM books WHERE id = $1"
 	res, err := s.db.Exec(query, id)
 	if err != nil {
 		return err

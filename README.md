@@ -4,7 +4,7 @@ Book Search is a full-stack app that lets you search books by author using the O
 
 - Backend: two Go HTTP services
   - `backend/searcher`: searches books by author via Open Library
-  - `backend/collector`: CRUD API for a personal book collection (SQLite)
+  - `backend/collector`: CRUD API for a personal book collection (PostgreSQL)
 - Frontend: Angular app served by Nginx
 - Orchestration: Docker Compose
 
@@ -29,12 +29,13 @@ docker compose up --build
 
 This command will:
 
-1. Build the searcher image from `backend/searcher/Dockerfile`
-2. Build the collector image from `backend/collector/Dockerfile`
-3. Build the frontend image from `frontend/Dockerfile`
-4. Start the searcher, collector and frontend containers, and run the collector tests (`collector-test`)
+1. Start the postgres container and initialize the collector database schema
+2. Build the searcher image from `backend/searcher/Dockerfile`
+3. Build the collector image from `backend/collector/Dockerfile`
+4. Build the frontend image from `frontend/Dockerfile`
+5. Start the searcher, collector and frontend containers, and run the collector tests (`collector-test`)
 
-Collector data is stored in the `collector-data` Docker volume (`/data/books.db`), so it persists across restarts.
+Collector data is stored in the `postgres-data` Docker volume, so it persists across restarts.
 
 ## URLs
 
@@ -123,7 +124,7 @@ docker compose run --rm collector-test
 ## Troubleshooting
 
 - Port already in use:
-  - If `3000`, `8000` or `8080` is occupied, stop the conflicting process/container and retry.
+  - If `3000`, `5432`, `8000` or `8080` is occupied, stop the conflicting process/container and retry.
 - Frontend loads but API fails:
   - Confirm the searcher is healthy at `http://localhost:8080/health`.
   - Check logs with `docker compose logs -f searcher frontend`.

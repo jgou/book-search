@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"os"
 	"testing"
 
 	"book-search/backend/collector/internal/model"
@@ -17,24 +17,48 @@ import (
 	"book-search/backend/collector/internal/store"
 	"book-search/backend/collector/internal/transport"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/lib/pq"
 )
+
+func getEnv(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}
 
 func setupTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	db, err := sql.Open("sqlite", dbPath)
+	dbHost := getEnv("DB_HOST", "localhost")
+	dbPort := getEnv("DB_PORT", "5432")
+	dbUser := getEnv("DB_USER", "postgres")
+	dbPass := getEnv("DB_PASSWORD", "postgres")
+	dbName := getEnv("DB_NAME", "collector")
+	dbSSLMode := getEnv("DB_SSLMODE", "disable")
+
+	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		dbHost, dbPort, dbUser, dbPass, dbName, dbSSLMode)
+
+	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
+		connStr = dbURL
+	}
+
+	db, err := sql.Open("postgres", connStr)
 	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+		t.Fatalf("open postgres: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
+	if err := db.Ping(); err != nil {
+		t.Fatalf("ping postgres: %v", err)
+	}
+
 	schema := `
 		CREATE TABLE IF NOT EXISTS books (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			id SERIAL PRIMARY KEY,
 			title TEXT NOT NULL,
 			authors TEXT NOT NULL,
 			first_publish_year INTEGER,
@@ -44,6 +68,10 @@ func setupTestServer(t *testing.T) *httptest.Server {
 	`
 	if _, err := db.Exec(schema); err != nil {
 		t.Fatalf("create schema: %v", err)
+	}
+
+	if _, err := db.Exec("TRUNCATE TABLE books RESTART IDENTITY CASCADE"); err != nil {
+		_, _ = db.Exec("DELETE FROM books")
 	}
 
 	bookStore := store.New(db)
