@@ -5,38 +5,51 @@ import (
 	"book-search/backend/collector/internal/store"
 	"book-search/backend/collector/internal/transport"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/lib/pq"
 )
+
+func getEnv(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}
+
+func getConnStr() string {
+	if dbURL := os.Getenv("DATABASE_URL"); dbURL != "" {
+		return dbURL
+	}
+	host := getEnv("DB_HOST", "localhost")
+	port := getEnv("DB_PORT", "5432")
+	user := getEnv("DB_USER", "postgres")
+	pass := getEnv("DB_PASSWORD", "postgres")
+	dbname := getEnv("DB_NAME", "collector")
+	sslmode := getEnv("DB_SSLMODE", "disable")
+
+	return fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		host, port, user, pass, dbname, sslmode)
+}
 
 func main() {
 	// logger configured at main level
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 	// Connect to the database
-	db, err := sql.Open("sqlite", "/data/books.db")
+	connStr := getConnStr()
+	db, err := sql.Open("postgres", connStr)
 	if err != nil {
 		logger.Error("Unable to open the database", "error", err)
 		os.Exit(1)
 	}
 	defer db.Close()
 
-	// Create database tables, if they don't exist
-	query := `
-		CREATE TABLE IF NOT EXISTS books (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			title TEXT NOT NULL,
-			authors TEXT NOT NULL,
-			first_publish_year INTEGER,
-			cover_url TEXT,
-			isbn TEXT
-		)
-	`
-	if _, err := db.Exec(query); err != nil {
-		logger.Error("Unable to create the database", "error", err)
+	if err := db.Ping(); err != nil {
+		logger.Error("Unable to ping the database", "error", err)
 		os.Exit(1)
 	}
 
@@ -55,8 +68,3 @@ func main() {
 		os.Exit(1)
 	}
 }
-
-// curl -X POST -H "Content-Type: application/json" -d '{"title": "Go Programming", "authors": ["John Doe"]}' http://localhost:8000/books
-// curl -X GET http://localhost:8000/books
-// curl -X PUT -H "Content-Type: application/json" -d '{"title": "Go Programming", "authors": ["John Doe", "Mary Higgins"]}' http://localhost:8000/books/1
-// curl -X DELETE http://localhost:8000/books/1
